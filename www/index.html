@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mano AI</title>
+<style>
+  :root{--bg:#070b14;--panel:#0e1628;--accent:#00e5ff;--text:#e6f1ff;--muted:#7d93b2}
+  *{box-sizing:border-box;font-family:system-ui,Segoe UI,Roboto,sans-serif}
+  body{margin:0;background:radial-gradient(circle at top,#112040,var(--bg) 60%);color:var(--text);height:100vh;display:flex;flex-direction:column}
+  header{padding:14px 18px;border-bottom:1px solid #1b2d4f;display:flex;justify-content:space-between;align-items:center}
+  .brand{font-weight:700;letter-spacing:1px;color:var(--accent)}
+  #chat{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+  .msg{max-width:82%;padding:10px 14px;border-radius:14px;line-height:1.4;font-size:15px}
+  .bot{background:var(--panel);border:1px solid #1d3258;align-self:flex-start}
+  .user{background:#0b4f6c;align-self:flex-end}
+  .bar{padding:10px;border-top:1px solid #1b2d4f;display:flex;gap:8px;background:#080e1b}
+  input{flex:1;padding:12px;border-radius:10px;border:1px solid #223861;background:var(--panel);color:var(--text)}
+  button{padding:12px 14px;border-radius:10px;border:0;background:var(--accent);color:#03121c;font-weight:700;cursor:pointer}
+  .keybox{padding:8px 16px;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;border-bottom:1px solid #13223d}
+  .keybox input{padding:6px 8px;font-size:12px}
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">MANO AI</div>
+    <small id="status" style="color:#5ef2b4">Ready</small>
+  </header>
+  <div class="keybox">
+    <span>Optional Free Gemini Key:</span>
+    <input id="apiKey" type="password" placeholder="Leave blank for offline Mano mode" />
+  </div>
+  <div id="chat">
+    <div class="msg bot">Assalam-o-Alaikum! Main Mano hoon. Bolo, kya madad chahiye?</div>
+  </div>
+  <div class="bar">
+    <button id="mic" title="Voice">Mic</button>
+    <input id="prompt" placeholder="Mano se kuch poochho..." />
+    <button id="send">Send</button>
+  </div>
+<script>
+const chat = document.getElementById('chat');
+const promptEl = document.getElementById('prompt');
+const keyEl = document.getElementById('apiKey');
+const statusEl = document.getElementById('status');
+
+function addMsg(text, who){
+  const d = document.createElement('div');
+  d.className = 'msg ' + who;
+  d.textContent = text;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+function speak(text){
+  if('speechSynthesis' in window){
+    const u = new SpeechSynthesisUtterance(text);
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }
+}
+async function askMano(text){
+  const key = keyEl.value.trim();
+  if(!key){
+    const t = new Date().toLocaleTimeString();
+    if(text.toLowerCase().includes('time')) return `Abhi time ${t} hai.`;
+    return `Mano (offline mode): Maine sun liya "${text}". Full AI replies ke liye upar free API key add kar sakte ho.`;
+  }
+  statusEl.textContent = 'Thinking...';
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({contents:[{parts:[{text:`You are Mano, a helpful concise AI assistant. Reply in Roman Urdu or English matching the user: ${text}`}]}]})
+  });
+  const data = await r.json();
+  statusEl.textContent = 'Ready';
+  return data?.candidates?.[0]?.content?.parts?.[0]?.text || 'Jawab nahi mila.';
+}
+async function send(){
+  const text = promptEl.value.trim();
+  if(!text) return;
+  promptEl.value = '';
+  addMsg(text, 'user');
+  const reply = await askMano(text);
+  addMsg(reply, 'bot');
+  speak(reply);
+}
+document.getElementById('send').onclick = send;
+promptEl.addEventListener('keydown', e => { if(e.key === 'Enter') send(); });
+document.getElementById('mic').onclick = () => {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ addMsg('Is browser/WebView mein mic API available nahi.', 'bot'); return; }
+  const rec = new SR();
+  rec.onresult = e => { promptEl.value = e.results[0][0].transcript; send(); };
+  rec.start();
+};
+</script>
+</body>
+</html>
